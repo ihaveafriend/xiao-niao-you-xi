@@ -379,7 +379,7 @@
         var n = RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)];
         var guard = 0;
         while (n === exclude && guard < 10) { n = RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)]; guard++; }
-        return n;
+        return n + Math.floor(1000 + Math.random() * 9000);
       }
       var readyNameEl = document.getElementById("readyName");
       function syncReadyName(){
