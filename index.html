@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>小鸟游戏</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.75rem; }
+      :root{ --host-bar: 110px; }
+
+      :root{
+        --page-1:#aee6ff; --page-2:#eafaff;
+        --panel:#ffffff; --panel-2:#f2fbff;
+        --ink:#17384d; --ink-soft:#4a6b80;
+        --line:#cdeaf5;
+        --accent:#ff8a00; --accent-ink:#7a3c00;
+        --green:#58a700; --green-dark:#3d7a00;
+        --gold:#ffb800; --silver:#9fb3c8; --bronze:#d98a4b;
+        --shadow:0 18px 40px rgba(23,80,120,.22);
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --page-1:#0a1c2e; --page-2:#0f2c44;
+          --panel:#12293e; --panel-2:#0d2133;
+          --ink:#eaf7ff; --ink-soft:#a9c6d8;
+          --line:#23465f;
+          --accent:#ffa02e; --accent-ink:#2b1800;
+          --shadow:0 18px 40px rgba(0,0,0,.5);
+        }
+      }
+      *{ box-sizing:border-box; }
+      html,body{ margin:0; }
+      body{
+        font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+        color:var(--ink);
+        background:linear-gradient(180deg,var(--page-1),var(--page-2) 70%);
+        min-height:100vh;
+      }
+      .px{ font-family:"Press Start 2P","PingFang SC",monospace; }
+
+      .wrap{
+        max-width:560px; margin:0 auto;
+        padding:12px 12px calc(16px + var(--host-bar) + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        display:flex; flex-direction:column;
+        gap:10px; align-items:stretch;
+      }
+      /* 底部文案区：专门撑住底部被悬浮菜单挡住的位置，菜单只压在这一段上，不压游戏按钮 */
+      .bottom-copy{
+        order:3; text-align:center; color:var(--ink-soft);
+        font-size:13px; line-height:1.75; padding:14px 18px 10px;
+        min-height:150px;
+      }
+      .bottom-copy .bc-title{ font-weight:800; color:var(--ink); font-size:14px; margin-bottom:4px; }
+      .bottom-copy p{ margin:2px 0; }
+      .game-col{ order:2; }
+      /* 排行榜独立页：整页覆盖显示，不跳外部表格 */
+      .board-page{
+        position:fixed; inset:0; z-index:90; display:none;
+        background:linear-gradient(180deg,var(--page-1),var(--page-2) 70%);
+        overflow-y:auto; padding:12px 12px calc(24px + var(--host-bar) + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      }
+      .board-page.open{ display:block; }
+      .board-page-inner{ max-width:560px; margin:0 auto; display:flex; flex-direction:column; gap:10px; }
+      .board-back-btn{
+        align-self:flex-start; border:2px solid var(--line); background:var(--panel); color:var(--ink);
+        border-radius:999px; font-weight:800; font-size:15px; padding:8px 16px; cursor:pointer; min-height:44px;
+        box-shadow:var(--shadow);
+      }
+
+      /* ---------- game column ---------- */
+      .game-col{ display:flex; flex-direction:column; gap:8px; }
+      .namebar{
+        background:var(--panel); border:1px solid var(--line); border-radius:14px;
+        padding:6px 10px; display:flex; align-items:center; gap:10px; box-shadow:var(--shadow);
+      }
+      .namebar label{ font-weight:700; font-size:14px; white-space:nowrap; }
+      .namebar label small{ display:block; font-weight:600; font-size:11px; color:var(--ink-soft); margin-top:1px; }
+      .namebar input{
+        flex:1; min-width:0; border:2px solid var(--line); border-radius:10px;
+        padding:8px 10px; font-size:16px; background:var(--panel-2); color:var(--ink);
+      }
+      .namebar input:focus{ outline:none; border-color:var(--accent); }
+      .dice-btn{
+        flex:none; border:2px solid var(--line); background:var(--panel-2); color:var(--ink);
+        border-radius:10px; font-size:18px; line-height:1; padding:0 10px; cursor:pointer; min-height:44px; min-width:44px;
+      }
+      .dice-btn:active{ transform:scale(.94); }
+
+      /* 游戏大画面：占满容器宽度 */
+      .stage-shell{
+        border-radius:18px; overflow:hidden; box-shadow:var(--shadow);
+        border:3px solid rgba(23,56,77,.85); background:#70c5ce;
+        width:100%; margin:0 auto;
+      }
+      .stage{ position:relative; width:100%; aspect-ratio:400/520; touch-action:none; user-select:none; -webkit-user-select:none; cursor:pointer; }
+      canvas#game{ display:block; width:100%; height:100%; image-rendering:pixelated; image-rendering:crisp-edges; }
+
+      .score-top{
+        position:absolute; top:10px; left:0; right:0; text-align:center; pointer-events:none;
+        font-family:"Press Start 2P",monospace; font-size:clamp(30px,9vw,42px); color:#fff;
+        -webkit-text-stroke:2px #20303a; paint-order:stroke fill;
+        text-shadow:2px 0 0 #20303a,-2px 0 0 #20303a,0 2px 0 #20303a,0 -2px 0 #20303a,2px 2px 0 #20303a,-2px -2px 0 #20303a,2px -2px 0 #20303a,-2px 2px 0 #20303a,0 7px 0 rgba(0,0,0,.18);
+        letter-spacing:2px;
+      }
+      .best-chip{
+        position:absolute; top:10px; right:8px; pointer-events:none;
+        background:rgba(20,45,60,.55); color:#fff; border-radius:999px;
+        font-size:12px; font-weight:700; padding:6px 10px;
+      }
+
+      .overlay{
+        position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+        gap:14px; padding:24px; text-align:center; background:rgba(16,42,58,.22);
+      }
+      .overlay.bare{ background:transparent; justify-content:flex-end; padding:16px; }
+      .overlay.hidden{ display:none; }
+      .panel-card{
+        background:var(--panel); border-radius:16px; padding:12px 14px; max-width:320px; width:100%;
+        box-shadow:0 12px 30px rgba(0,0,0,.25); border:1px solid var(--line);
+      }
+      .panel-card h1{ margin:0 0 4px; font-size:20px; letter-spacing:1px; }
+      .panel-card h2{ margin:0 0 4px; font-size:19px; }
+      .panel-card p{ margin:4px 0; color:var(--ink-soft); font-size:12.5px; line-height:1.5; }
+      .big-score{ font-family:"Press Start 2P",monospace; font-size:32px; color:var(--accent); margin:6px 0 2px; }
+      .newbest{
+        display:inline-block; background:var(--gold); color:#5c3d00; font-weight:800; font-size:12px;
+        border-radius:999px; padding:4px 10px; margin-top:6px;
+      }
+      .newbest.hidden{ display:none; }
+
+      .btn{
+        appearance:none; border:none; cursor:pointer; border-radius:14px;
+        font-size:16px; font-weight:800; padding:10px 18px; min-height:48px;
+        display:inline-flex; align-items:center; justify-content:center; gap:8px;
+        transition:transform .06s ease, filter .15s ease;
+      }
+      .btn:active{ transform:scale(.97); }
+      .btn-primary{ background:linear-gradient(180deg,#ffb02e,#ff8a00); color:#fff; text-shadow:0 1px 0 rgba(0,0,0,.2); box-shadow:0 5px 0 #c96a00, 0 10px 18px rgba(255,138,0,.35); width:100%; }
+      .btn-primary:active{ box-shadow:0 2px 0 #c96a00; }
+      .btn-green{ background:linear-gradient(180deg,#79c93a,#58a700); color:#fff; box-shadow:0 5px 0 var(--green-dark); }
+      .btn-green:active{ box-shadow:0 2px 0 var(--green-dark); }
+      .btn-ghost{ background:var(--panel); color:var(--ink); border:2px solid var(--line); box-shadow:0 4px 0 var(--line); }
+      .btn[disabled]{ opacity:.45; cursor:not-allowed; box-shadow:none; }
+
+      /* 三个按钮同排：重开 / 分享成绩 / 排行榜（分数玩完自动提交） */
+      .controls{ display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+      .controls .btn{
+        font-size:13.5px; padding:8px 2px; min-height:44px; border-radius:12px;
+        white-space:nowrap; box-shadow:0 3px 0 rgba(0,0,0,.18);
+      }
+      .controls .btn-primary{ box-shadow:0 3px 0 #c96a00; }
+      .controls .btn-green{ box-shadow:0 3px 0 var(--green-dark); }
+      .controls .btn-ghost{ box-shadow:0 3px 0 var(--line); }
+      @media (max-width:360px){ .controls .btn{ font-size:12.5px; } }
+
+      .howto{
+        background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:8px 12px;
+        font-size:12px; line-height:1.55; color:var(--ink-soft); box-shadow:var(--shadow);
+      }
+      .howto b{ color:var(--ink); }
+
+      /* ---------- leaderboard column ---------- */
+      .board{
+        background:var(--panel); border:1px solid var(--line); border-radius:16px;
+        box-shadow:var(--shadow); padding:14px; width:100%;
+      }
+      .board-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:2px; }
+      .board-head h2{ margin:0; font-size:17px; display:flex; align-items:center; gap:8px; }
+      .board-head h2 svg{ flex:none; }
+      .refresh-btn{
+        border:2px solid var(--line); background:var(--panel-2); color:var(--ink);
+        border-radius:10px; font-weight:700; font-size:14px; padding:6px 14px; cursor:pointer; min-height:40px;
+      }
+      .board-sub{ font-size:12px; color:var(--ink-soft); margin:0 0 8px; line-height:1.5; }
+
+      /* 弹窗里单列完整展示前 100 名（每人只记最高分） */
+      #boardList{ display:block; }
+      #boardList .empty{ padding:10px; }
+      .row{
+        display:grid; grid-template-columns:38px 1fr auto; align-items:center; gap:7px;
+        padding:4px 4px; border-radius:10px; min-width:0;
+      }
+      .row + .row{ border-top:1px dashed var(--line); }
+      .row.me{ background:linear-gradient(90deg, rgba(255,176,46,.18), transparent); }
+      .rank{
+        min-width:32px; height:25px; border-radius:999px; padding:0 5px; display:flex; align-items:center; justify-content:center;
+        font-family:"Press Start 2P",monospace; font-size:9px; background:var(--panel-2); color:var(--ink-soft);
+        border:2px solid var(--line);
+      }
+      .who .tm{ display:block; font-size:11px; color:var(--ink-soft); font-weight:400; }
+      .rank.r1{ background:var(--gold); border-color:#d99e00; color:#5c3d00; }
+      .rank.r2{ background:#e8eef4; border-color:var(--silver); color:#43586c; }
+      .rank.r3{ background:#f6d3ae; border-color:var(--bronze); color:#6e3d12; }
+      .who{ min-width:0; }
+      .who .nm{ font-weight:800; font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .who .tm{ font-size:11px; color:var(--ink-soft); }
+      .tag-local{
+        font-size:10.5px; font-weight:800; background:var(--green); color:#fff; border-radius:6px;
+        padding:2px 6px; margin-left:6px; vertical-align:2px;
+      }
+      .sc{ font-family:"Press Start 2P",monospace; font-size:13px; color:var(--ink); }
+      .sc small{ font-size:10px; color:var(--ink-soft); font-family:inherit; }
+      .empty{ text-align:center; padding:26px 10px; color:var(--ink-soft); font-size:15px; line-height:1.7; }
+      .board-note{ display:none; }
+
+      .toast{
+        position:fixed; left:50%; bottom:calc(18px + var(--host-bar) + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        transform:translate(-50%, 20px); background:#17384d; color:#fff; font-size:14px; font-weight:700;
+        padding:12px 18px; border-radius:999px; opacity:0; pointer-events:none; transition:all .25s ease;
+        box-shadow:0 10px 24px rgba(0,0,0,.3); z-index:50; max-width:92vw; text-align:center;
+      }
+      .toast.show{ opacity:1; transform:translate(-50%,0); }
+      @media (prefers-reduced-motion: reduce){ .btn,.toast{ transition:none; } }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <!-- ======== GAME ======== -->
+      <section class="game-col" aria-label="游戏区">
+        <div class="namebar">
+          <label for="playerName">名字<small>点击改名</small></label>
+          <input id="playerName" type="text" maxlength="24" placeholder="点这里改名" autocomplete="off" />
+          <button class="dice-btn" id="randomNameBtn" type="button" title="换一个随机名字" aria-label="换一个随机名字">🎲</button>
+        </div>
+
+        <div class="stage-shell">
+          <div class="stage" id="stage">
+            <canvas id="game" width="400" height="520" aria-label="云朵小鸟游戏画面"></canvas>
+            <div class="best-chip">最高 <span id="bestChip">0</span></div>
+            <div class="score-top" id="scoreTop">0</div>
+
+            <div class="overlay bare" id="readyOverlay">
+              <div class="panel-card">
+                <h1>🐤 云朵小鸟</h1>
+                <p>点按屏幕、点鼠标或按 <b>空格</b>，<br />让小鸟穿过一根根绿色水管。<br />碰到水管或地面就结束啦。</p>
+                <button class="btn btn-primary" id="startBtn" type="button">开始游戏</button>
+                <p style="font-size:12px;">你现在叫「<b id="readyName">小红</b>」，不改就按这个名字上榜</p>
+              </div>
+            </div>
+
+            <div class="overlay hidden" id="overOverlay">
+              <div class="panel-card">
+                <h2>游戏结束</h2>
+                <div class="big-score" id="finalScore">0</div>
+                <p>本局得分 · 最高 <span id="finalBest">0</span> 分</p>
+                <p>✅ 已按「<span id="finalName">小红</span>」记到排行榜</p>
+                <span class="newbest hidden" id="newBestTag">🎉 新纪录！</span>
+                <div style="height:12px"></div>
+                <button class="btn btn-primary" id="againBtn" type="button">再来一局</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button class="btn btn-green" id="restartBtn" type="button">↻ 重开</button>
+          <button class="btn btn-ghost" id="shareBtn" type="button">分享成绩</button>
+          <button class="btn btn-ghost" id="openBoardBtn" type="button">排行榜</button>
+        </div>
+
+        <div class="howto">
+          <b>玩法：</b>点按画面 / 点鼠标 / 按空格 = 拍一下翅膀。穿过一根水管 +1 分，速度会慢慢变快。
+          打完一局成绩自动上榜，点「排行榜」看排名。
+        </div>
+      </section>
+
+      <footer class="bottom-copy" aria-label="小贴士">
+        <p class="bc-title">🐤 云朵小鸟 · 小贴士</p>
+        <p>轻点连拍容易撞到上管口，等小鸟回落一点再点更稳。</p>
+        <p>盯住水管缺口的下沿飞，节奏比手速更重要。</p>
+        <p>穿过一根水管 +1 分，分数越高，速度越快。</p>
+        <p>打完一局成绩自动上榜，去「排行榜」看看你的名次。</p>
+      </footer>
+    </main>
+
+    <!-- ======== LEADERBOARD 独立页（页内切换，不跳表格） ======== -->
+    <div class="board-page" id="boardPage" aria-label="排行榜" aria-hidden="true">
+      <div class="board-page-inner">
+        <button class="board-back-btn" id="closeBoardBtn" type="button">‹ 返回游戏</button>
+        <aside class="board">
+          <div class="board-head">
+            <h2>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 3h14v2h3v4a5 5 0 0 1-5 5h-.42A6 6 0 0 1 13 17.92V20h4v2H7v-2h4v-2.08A6 6 0 0 1 7.42 14H7a5 5 0 0 1-5-5V5h3V3zm-1 4v2a3 3 0 0 0 3 3V7H4zm16 0h-3v5a3 3 0 0 0 3-3V7z" fill="#ffb800"/></svg>
+              排行榜 · 前 100 名
+            </h2>
+            <button class="refresh-btn" id="refreshBtn" type="button">刷新</button>
+          </div>
+          <p class="board-sub">每人只记最高分，只显示前 100 名。公开成绩和本机成绩合并排名，本机成绩标「本机」。</p>
+          <div id="boardList"><div class="empty">正在加载排行榜…</div></div>
+        </aside>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status"></div>
+
+    <script>
+    (function(){
+      "use strict";
+
+      /* ================= 常量 ================= */
+      var W = 400, H = 520, GROUND_H = 68, PLAY_H = H - GROUND_H;
+      var PIPE_W = 72, PIPE_GAP = 140, PIPE_SPACING = 252;
+      var GRAV = 1650, FLAP_V = -478, MAX_FALL = 730;
+
+      var SHEET_ID = "1Lq0U93jgEEMXZCmXvUfEBewDgUffmfPTg9WXvSpDRjo";
+      var GVIZ_URL = "https://docs.google.com/spreadsheets/d/" + SHEET_ID +
+        "/gviz/tq?tqx=out:json&sheet=" + encodeURIComponent("排行榜");
+      var FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSf4yOSQLtWw96whpmPalmx5xI8qCsU9OGBMS6lpPlqCsQmd-g/formResponse";
+
+      var LS_SCORES = "cloudbird.scores.v1";
+      var LS_NAME = "cloudbird.name";
+      var LS_BEST = "cloudbird.best";
+
+      /* ================= DOM ================= */
+      var canvas = document.getElementById("game");
+      var ctx = canvas.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+      var stage = document.getElementById("stage");
+      var scoreTop = document.getElementById("scoreTop");
+      var bestChip = document.getElementById("bestChip");
+      var readyOverlay = document.getElementById("readyOverlay");
+      var overOverlay = document.getElementById("overOverlay");
+      var finalScoreEl = document.getElementById("finalScore");
+      var finalBestEl = document.getElementById("finalBest");
+      var finalNameEl = document.getElementById("finalName");
+      var newBestTag = document.getElementById("newBestTag");
+      var nameInput = document.getElementById("playerName");
+      var boardList = document.getElementById("boardList");
+      var toastEl = document.getElementById("toast");
+
+      var toastTimer = null;
+      function toast(msg){
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function(){ toastEl.classList.remove("show"); }, 2400);
+      }
+
+      /* ================= 本地数据 ================= */
+      function loadLocalScores(){
+        try {
+          var arr = JSON.parse(localStorage.getItem(LS_SCORES) || "[]");
+          return Array.isArray(arr) ? arr : [];
+        } catch(e){ return []; }
+      }
+      // 同一个人只保留最高分，再按分数从高到低只留前 100 名
+      function dedupeBest(arr){
+        var map = {};
+        (arr || []).forEach(function(x){
+          var nm = String(x.name || "").trim();
+          if (!nm) return;
+          var sc = +x.score || 0;
+          var cur = map[nm];
+          if (!cur || sc > cur.score) {
+            map[nm] = { name: nm, score: sc, time: x.time || "", local: !!x.local };
+          } else if (x.local) {
+            cur.local = true;
+          }
+        });
+        var out = Object.keys(map).map(function(k){ return map[k]; });
+        out.sort(function(a, b){ return b.score - a.score; });
+        return out.slice(0, 100);
+      }
+      function saveLocalScores(arr){
+        try { localStorage.setItem(LS_SCORES, JSON.stringify(dedupeBest(arr))); } catch(e){}
+      }
+      var best = 0;
+      try { best = parseInt(localStorage.getItem(LS_BEST) || "0", 10) || 0; } catch(e){}
+      bestChip.textContent = best;
+
+      /* ================= 随机名字 ================= */
+      var RANDOM_NAMES = ["小红","小明","小蓝","小绿","小黄","小橙","小紫","小粉","小青","小白","飞飞","云云","啾啾","毛毛","跳跳","闪闪","乐乐","豆豆","果果","星星","月月","阳阳","风风","花花","小鸟侠","云朵君","小翅膀","快飞飞","小旋风","小闪电","小彩虹","小太阳","小月亮","小辣椒","小番茄","小西瓜","小草莓","小柠檬","小蜜蜂","小蜻蜓"];
+      function pickRandomName(exclude){
+        var n = RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)];
+        var guard = 0;
+        while (n === exclude && guard < 10) { n = RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)]; guard++; }
+        return n;
+      }
+      var readyNameEl = document.getElementById("readyName");
+      function syncReadyName(){
+        if (readyNameEl) readyNameEl.textContent = nameInput.value.trim() || "小红";
+      }
+      function setPlayerName(n, silent){
+        nameInput.value = n;
+        try { localStorage.setItem(LS_NAME, n); } catch(e){}
+        syncReadyName();
+        if (!silent) renderBoard();
+      }
+      // 首次打开 / 旧默认名：随机分配一个名字填好，不改就按这个名字提交
+      (function initName(){
+        var saved = "";
+        try { saved = (localStorage.getItem(LS_NAME) || "").trim(); } catch(e){}
+        if (!saved || saved === "匿名小鸟") {
+          setPlayerName(pickRandomName(), true);
+        } else {
+          nameInput.value = saved;
+          syncReadyName();
+        }
+      })();
+      nameInput.addEventListener("change", function(){
+        var v = nameInput.value.trim();
+        if (!v) { setPlayerName(pickRandomName()); toast("已给你随机一个新名字：" + nameInput.value); return; }
+        try { localStorage.setItem(LS_NAME, v); } catch(e){}
+        syncReadyName();
+      });
+      nameInput.addEventListener("input", syncReadyName);
+      document.getElementById("randomNameBtn").addEventListener("click", function(){
+        setPlayerName(pickRandomName(nameInput.value.trim()));
+        toast("新名字：" + nameInput.value + "，不改就按这个上榜 🎲");
+      });
+
+      /* ================= 音效（WebAudio 小哔哔声） ================= */
+      var AC = null;
+      function audio(){
+        if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} }
+        if (AC && AC.state === "suspended") AC.resume();
+        return AC;
+      }
+      function beep(freq, dur, type, vol, when){
+        var ac = audio(); if (!ac) return;
+        var t = ac.currentTime + (when || 0);
+        var o = ac.createOscillator(), g = ac.createGain();
+        o.type = type || "square"; o.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(vol || 0.05, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g); g.connect(ac.destination);
+        o.start(t); o.stop(t + dur);
+      }
+      function sfxFlap(){ beep(560, 0.09, "square", 0.035); }
+      function sfxScore(){ beep(880, 0.08, "sine", 0.06); beep(1320, 0.12, "sine", 0.06, 0.07); }
+      function sfxDie(){ beep(300, 0.16, "sawtooth", 0.05); beep(180, 0.28, "sawtooth", 0.05, 0.12); }
+
+      /* ================= 小鸟像素精灵（自绘，低清放大=像素风） ================= */
+      function makeBirdSprite(wingLift){
+        var c = document.createElement("canvas"); c.width = 44; c.height = 32;
+        var g = c.getContext("2d");
+        // 尾巴
+        g.fillStyle = "#e8930c";
+        g.fillRect(1, 14, 8, 4); g.fillRect(3, 19, 7, 4);
+        // 身体
+        g.fillStyle = "#ffd93b";
+        g.beginPath(); g.ellipse(23, 16, 15, 11, 0, 0, Math.PI * 2); g.fill();
+        g.lineWidth = 1.6; g.strokeStyle = "#7a4d00"; g.stroke();
+        // 肚皮
+        g.fillStyle = "#fff3b0";
+        g.beginPath(); g.ellipse(26, 21, 8, 5, 0, 0, Math.PI * 2); g.fill();
+        // 翅膀（位置随帧变化）
+        g.fillStyle = "#f5a623";
+        g.beginPath(); g.ellipse(15, 17 + wingLift, 7, 4.6, -0.35, 0, Math.PI * 2); g.fill();
+        g.lineWidth = 1.2; g.strokeStyle = "#7a4d00"; g.stroke();
+        // 眼睛
+        g.fillStyle = "#ffffff";
+        g.beginPath(); g.arc(32, 11, 4.6, 0, Math.PI * 2); g.fill();
+        g.lineWidth = 1; g.strokeStyle = "#7a4d00"; g.stroke();
+        g.fillStyle = "#222222";
+        g.beginPath(); g.arc(33.6, 11, 2.3, 0, Math.PI * 2); g.fill();
+        g.fillStyle = "#ffffff";
+        g.beginPath(); g.arc(34.4, 10.2, 0.9, 0, Math.PI * 2); g.fill();
+        // 嘴（橙色，上下两片）
+        g.fillStyle = "#ff7b00";
+        g.beginPath(); g.moveTo(36, 14); g.lineTo(44, 16.4); g.lineTo(36, 18.6); g.closePath(); g.fill();
+        g.fillStyle = "#e56e00";
+        g.beginPath(); g.moveTo(36, 18.6); g.lineTo(42.5, 17.6); g.lineTo(36.5, 21.4); g.closePath(); g.fill();
+        // 腮红
+        g.fillStyle = "rgba(255,110,90,.65)";
+        g.fillRect(27, 16, 4, 3);
+        return c;
+      }
+      var birdSprites = [makeBirdSprite(-3), makeBirdSprite(0), makeBirdSprite(3)];
+      var wingSeq = [0, 1, 2, 1];
+
+      /* ================= 游戏状态 ================= */
+      var state = "ready"; // ready | playing | over
+      var bird = { x: 96, y: PLAY_H / 2, vy: 0, rot: 0 };
+      var pipes = [];
+      var score = 0, lastScore = null, submittedThisRun = false, globalSubmittedThisRun = false, isNewBest = false;
+      var distSincePipe = 0, groundOff = 0, wingPhase = 0, elapsed = 0;
+      var clouds = [];
+      for (var i = 0; i < 7; i++) {
+        clouds.push({ x: Math.random() * W, y: 26 + Math.random() * 190, s: 0.6 + Math.random() * 0.9, v: 6 + Math.random() * 10 });
+      }
+
+      function speed(){ return 168 + Math.min(score * 2.4, 64); }
+
+      function reset(){
+        bird.y = PLAY_H / 2; bird.vy = 0; bird.rot = 0;
+        pipes = []; score = 0; distSincePipe = PIPE_SPACING * 0.55;
+        submittedThisRun = false; globalSubmittedThisRun = false; isNewBest = false;
+        scoreTop.textContent = "0";
+      }
+      function startGame(){
+        reset();
+        state = "playing";
+        readyOverlay.classList.add("hidden");
+        overOverlay.classList.add("hidden");
+        flap();
+      }
+      function flap(){
+        if (state !== "playing") return;
+        bird.vy = FLAP_V;
+        sfxFlap();
+      }
+      function gameOver(){
+        state = "over";
+        lastScore = score;
+        isNewBest = score > best;
+        if (isNewBest) {
+          best = score;
+          try { localStorage.setItem(LS_BEST, String(best)); } catch(e){}
+          bestChip.textContent = best;
+        }
+        finalScoreEl.textContent = score;
+        finalBestEl.textContent = best;
+        if (finalNameEl) finalNameEl.textContent = currentPlayerName();
+        newBestTag.classList.toggle("hidden", !isNewBest);
+        autoSaveScore();
+        overOverlay.classList.remove("hidden");
+        sfxDie();
+      }
+
+      /* ================= 自动提交分数（玩完即上榜） ================= */
+      function currentPlayerName(){
+        var n = nameInput.value.trim();
+        if (!n) {
+          // 名字被清空了就再随机给一个，按这个名字提交
+          n = pickRandomName();
+          setPlayerName(n, true);
+        }
+        return n;
+      }
+      function submitToGlobal(name, sc, timeStr){
+        if (globalSubmittedThisRun) return;
+        globalSubmittedThisRun = true;
+        try {
+          var body = new URLSearchParams();
+          body.append("entry.446080345", name);
+          body.append("entry.2094231465", "小鸟游戏");
+          body.append("entry.1705186365", String(sc));
+          body.append("entry.240134621", timeStr);
+          fetch(FORM_URL, { method: "POST", mode: "no-cors", body: body }).catch(function(){});
+        } catch(e){}
+      }
+      function autoSaveScore(){
+        if (submittedThisRun) return;
+        submittedThisRun = true;
+        var name = currentPlayerName();
+        var now = new Date();
+        var pad = function(n){ return (n < 10 ? "0" : "") + n; };
+        var timeStr = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) +
+          " " + pad(now.getHours()) + ":" + pad(now.getMinutes());
+        var arr = loadLocalScores();
+        arr.push({ name: name, score: score, time: timeStr });
+        saveLocalScores(arr);
+        renderBoard();
+        submitToGlobal(name, score, timeStr);
+      }
+
+      function spawnPipe(){
+        var margin = 56;
+        var top = margin + Math.random() * (PLAY_H - PIPE_GAP - margin * 2);
+        pipes.push({ x: W + 10, top: top, passed: false });
+      }
+
+      function update(dt){
+        elapsed += dt;
+        // 云飘移（任何状态都动，画面是活的）
+        for (var i = 0; i < clouds.length; i++) {
+          var cl = clouds[i];
+          cl.x -= cl.v * dt * (state === "playing" ? 1.6 : 1);
+          if (cl.x < -90) { cl.x = W + 20; cl.y = 26 + Math.random() * 190; }
+        }
+        if (state === "ready") {
+          bird.y = PLAY_H / 2 + Math.sin(elapsed * 2.4) * 9;
+          bird.rot = Math.sin(elapsed * 2.4 + 0.6) * 0.08;
+          groundOff = (groundOff + 40 * dt) % 48;
+          wingPhase += dt * 6;
+          return;
+        }
+        if (state !== "playing") return;
+
+        groundOff = (groundOff + speed() * dt) % 48;
+        wingPhase += dt * (bird.vy < 0 ? 20 : 9);
+
+        bird.vy = Math.min(bird.vy + GRAV * dt, MAX_FALL);
+        bird.y += bird.vy * dt;
+        var targetRot = bird.vy < 0 ? -0.32 : Math.min(1.15, bird.vy / 620);
+        bird.rot += (targetRot - bird.rot) * Math.min(1, dt * 10);
+
+        if (bird.y < 18) { bird.y = 18; bird.vy = Math.max(bird.vy, 0); }
+
+        distSincePipe += speed() * dt;
+        if (distSincePipe >= PIPE_SPACING) { distSincePipe = 0; spawnPipe(); }
+
+        for (var j = pipes.length - 1; j >= 0; j--) {
+          var p = pipes[j];
+          p.x -= speed() * dt;
+          if (!p.passed && p.x + PIPE_W < bird.x - 16) {
+            p.passed = true; score++;
+            scoreTop.textContent = score;
+            sfxScore();
+          }
+          if (p.x + PIPE_W < -20) pipes.splice(j, 1);
+        }
+
+        // 碰撞
+        if (bird.y + 15 >= PLAY_H) { bird.y = PLAY_H - 15; gameOver(); return; }
+        for (var k = 0; k < pipes.length; k++) {
+          var q = pipes[k], r = 14;
+          if (bird.x + r > q.x + 3 && bird.x - r < q.x + PIPE_W - 3) {
+            if (bird.y - r < q.top || bird.y + r > q.top + PIPE_GAP) { gameOver(); return; }
+          }
+        }
+      }
+
+      /* ================= 绘制 ================= */
+      function drawCloud(x, y, s){
+        ctx.fillStyle = "rgba(255,255,255,.92)";
+        var u = 14 * s;
+        ctx.fillRect(x, y + u * 0.5, u * 3.4, u * 0.85);
+        ctx.fillRect(x + u * 0.5, y, u * 1.5, u * 1.1);
+        ctx.fillRect(x + u * 1.8, y + u * 0.25, u * 1.3, u * 0.9);
+      }
+      function drawPipe(x, y, h, isTop){
+        if (h <= 0) return;
+        var capH = 28;
+        var grad = ctx.createLinearGradient(x, 0, x + PIPE_W, 0);
+        grad.addColorStop(0, "#5da423");
+        grad.addColorStop(0.28, "#8bd346");
+        grad.addColorStop(0.55, "#74bf2e");
+        grad.addColorStop(1, "#4c8a1d");
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = "#2e5b12";
+        ctx.lineWidth = 3;
+        var bodyY = isTop ? y : y + capH - 2;
+        var bodyH = h - capH + 2;
+        if (bodyH > 0) { ctx.fillRect(x + 4, bodyY, PIPE_W - 8, bodyH); ctx.strokeRect(x + 4, bodyY, PIPE_W - 8, bodyH); }
+        var capY = isTop ? y + h - capH : y;
+        ctx.fillRect(x, capY, PIPE_W, capH);
+        ctx.strokeRect(x, capY, PIPE_W, capH);
+        ctx.fillStyle = "rgba(255,255,255,.20)";
+        ctx.fillRect(x + 10, capY + 3, 9, capH - 6);
+        if (bodyH > 0) ctx.fillRect(x + 14, bodyY + 3, 7, bodyH - 6);
+      }
+      function draw(){
+        // 天空
+        var sky = ctx.createLinearGradient(0, 0, 0, PLAY_H);
+        sky.addColorStop(0, "#3fa9f5"); sky.addColorStop(0.55, "#6ec6ff"); sky.addColorStop(1, "#bfefff");
+        ctx.fillStyle = sky; ctx.fillRect(0, 0, W, PLAY_H);
+        // 远山
+        ctx.fillStyle = "rgba(255,255,255,.28)";
+        ctx.beginPath();
+        ctx.moveTo(0, PLAY_H); ctx.lineTo(0, PLAY_H - 90); ctx.lineTo(70, PLAY_H - 150);
+        ctx.lineTo(150, PLAY_H - 80); ctx.lineTo(230, PLAY_H - 140); ctx.lineTo(320, PLAY_H - 70);
+        ctx.lineTo(400, PLAY_H - 120); ctx.lineTo(400, PLAY_H); ctx.closePath(); ctx.fill();
+        // 云
+        for (var i = 0; i < clouds.length; i++) drawCloud(clouds[i].x, clouds[i].y, clouds[i].s);
+        // 水管
+        if (state === "ready") {
+          // 开始画面先露出一组水管，一眼就是经典玩法
+          drawPipe(292, 0, 168, true);
+          drawPipe(292, 168 + PIPE_GAP, PLAY_H - 168 - PIPE_GAP, false);
+        }
+        for (var j = 0; j < pipes.length; j++) {
+          var p = pipes[j];
+          drawPipe(p.x, 0, p.top, true);
+          drawPipe(p.x, p.top + PIPE_GAP, PLAY_H - p.top - PIPE_GAP, false);
+        }
+        // 地面：草地 + 泥土（滚动条纹）
+        ctx.fillStyle = "#ded895"; ctx.fillRect(0, PLAY_H, W, GROUND_H);
+        ctx.fillStyle = "rgba(190,170,90,.5)";
+        for (var gx = -48 + groundOff; gx < W + 48; gx += 48) {
+          ctx.beginPath();
+          ctx.moveTo(gx, PLAY_H + GROUND_H); ctx.lineTo(gx + 22, PLAY_H + 18);
+          ctx.lineTo(gx + 36, PLAY_H + 18); ctx.lineTo(gx + 14, PLAY_H + GROUND_H);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.fillStyle = "#74bf2e"; ctx.fillRect(0, PLAY_H, W, 16);
+        ctx.fillStyle = "#9ede5f"; ctx.fillRect(0, PLAY_H, W, 6);
+        ctx.fillStyle = "#558c22"; ctx.fillRect(0, PLAY_H + 16, W, 4);
+        // 小鸟
+        var frame = birdSprites[wingSeq[Math.floor(wingPhase) % 4]];
+        ctx.save();
+        ctx.translate(bird.x, bird.y);
+        ctx.rotate(bird.rot);
+        ctx.drawImage(frame, -28, -21, 56, 41);
+        ctx.restore();
+      }
+
+      var lastT = 0;
+      function loop(ts){
+        var dt = Math.min((ts - lastT) / 1000 || 0, 0.033);
+        lastT = ts;
+        update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+
+      /* ================= 操作 ================= */
+      function press(){
+        audio();
+        if (state === "playing") flap();
+      }
+      stage.addEventListener("pointerdown", function(e){
+        if (e.target.closest("button") || e.target.closest("input")) return;
+        if (state === "playing") { e.preventDefault(); press(); }
+      });
+      document.addEventListener("keydown", function(e){
+        if (e.code === "Space" || e.key === " ") {
+          if (document.activeElement === nameInput) return;
+          e.preventDefault();
+          if (state === "playing") press();
+          else if (state === "ready") startGame();
+          else if (state === "over") startGame();
+        }
+      });
+      document.getElementById("startBtn").addEventListener("click", function(e){ e.stopPropagation(); audio(); startGame(); });
+      document.getElementById("againBtn").addEventListener("click", function(e){ e.stopPropagation(); audio(); startGame(); });
+      document.getElementById("restartBtn").addEventListener("click", function(){ audio(); readyOverlay.classList.add("hidden"); overOverlay.classList.add("hidden"); state = "playing"; reset(); });
+
+      /* ================= 分享 ================= */
+      document.getElementById("shareBtn").addEventListener("click", function(){
+        var s = lastScore !== null ? lastScore : best;
+        var text = "🐤 我在《云朵小鸟》飞了 " + s + " 分，最高纪录 " + best + " 分！点按/空格就能玩，你能超过我吗？来挑战！";
+        function done(){ toast("成绩文案已复制，去 X 粘贴发布吧 🎉"); }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, function(){ fallbackCopy(text); done(); });
+        } else { fallbackCopy(text); done(); }
+      });
+      function fallbackCopy(text){
+        var ta = document.createElement("textarea");
+        ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); } catch(e){}
+        document.body.removeChild(ta);
+      }
+
+      /* ================= 排行榜 ================= */
+      var remoteRows = null; // null=未加载/失败
+      function fetchRemote(){
+        return fetch(GVIZ_URL).then(function(res){ return res.text(); }).then(function(txt){
+          var start = txt.indexOf("{"), end = txt.lastIndexOf("}");
+          if (start < 0) throw new Error("bad gviz");
+          var json = JSON.parse(txt.substring(start, end + 1));
+          var rows = (json.table && json.table.rows) || [];
+          var out = [];
+          rows.forEach(function(r){
+            var c = r.c || [];
+            function val(i){
+              if (!c[i]) return "";
+              return c[i].f != null ? String(c[i].f) : (c[i].v != null ? String(c[i].v) : "");
+            }
+            var name = val(0).trim();
+            var app = val(1).trim();
+            var score = parseFloat(val(2));
+            var time = val(3).trim();
+            if (!name || isNaN(score)) return;
+            if (name === "X账号" || name === "名字") return; // 表头残留
+            if (app && app.indexOf("小鸟") === -1) return;   // 只看小鸟游戏
+            out.push({ name: name, score: score, time: time, local: false });
+          });
+          return out;
+        });
+      }
+
+      function renderBoard(){
+        var local = loadLocalScores().map(function(x){
+          return { name: x.name, score: +x.score || 0, time: x.time || "", local: true };
+        });
+        var all = (remoteRows || []).concat(local);
+        // 同一个人（同名）只记最高分，合并公开榜和本机成绩后去重，再取前 100 名
+        var top = dedupeBest(all);
+
+        if (!top.length) {
+          boardList.innerHTML = '<div class="empty">暂无成绩，快来玩第一局 🐤<br /><span style="font-size:12.5px;">' +
+            (remoteRows === null ? "（公开总榜暂时没加载出来，刷新试试）" : "") + "</span></div>";
+          return;
+        }
+        var myName = nameInput.value.trim();
+        var html = "";
+        top.forEach(function(r, i){
+          var isMe = r.local && myName && r.name === myName;
+          html += '<div class="row' + (isMe ? " me" : "") + '">' +
+            '<div class="rank ' + (i === 0 ? "r1" : i === 1 ? "r2" : i === 2 ? "r3" : "") + '">' + (i + 1) + "</div>" +
+            '<div class="who"><div class="nm">' + escapeHtml(r.name) +
+            (r.local ? '<span class="tag-local">本机</span>' : "") +
+            '</div><div class="tm">' + escapeHtml(r.time || "") + "</div></div>" +
+            '<div class="sc">' + r.score + ' <small>分</small></div></div>';
+        });
+        boardList.innerHTML = html;
+      }
+      function escapeHtml(s){
+        return String(s).replace(/[&<>"']/g, function(m){
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m];
+        });
+      }
+      function loadBoard(){
+        boardList.innerHTML = '<div class="empty">正在加载排行榜…</div>';
+        fetchRemote().then(function(rows){
+          remoteRows = rows;
+          renderBoard();
+        }).catch(function(){
+          remoteRows = null;
+          renderBoard();
+        });
+      }
+      document.getElementById("refreshBtn").addEventListener("click", function(){ loadBoard(); toast("排行榜已刷新"); });
+      nameInput.addEventListener("input", renderBoard);
+      var boardPage = document.getElementById("boardPage");
+      var boardRefreshTimer = null;
+      function openBoard(){
+        boardPage.classList.add("open");
+        boardPage.setAttribute("aria-hidden", "false");
+        boardPage.scrollTop = 0;
+        loadBoard();
+        document.body.style.overflow = "hidden";
+        if (boardRefreshTimer) clearTimeout(boardRefreshTimer);
+        boardRefreshTimer = setTimeout(function(){
+          if (boardPage.classList.contains("open")) {
+            fetchRemote().then(function(rows){
+              remoteRows = rows;
+              renderBoard();
+            }).catch(function(){});
+          }
+        }, 3500);
+      }
+      function closeBoard(){
+        boardPage.classList.remove("open");
+        boardPage.setAttribute("aria-hidden", "true");
+        document.body.style.overflow = "";
+        if (boardRefreshTimer) { clearTimeout(boardRefreshTimer); boardRefreshTimer = null; }
+      }
+      document.getElementById("openBoardBtn").addEventListener("click", openBoard);
+      document.getElementById("closeBoardBtn").addEventListener("click", closeBoard);
+      document.addEventListener("keydown", function(e){
+        if (e.key === "Escape" && boardPage.classList.contains("open")) closeBoard();
+      });
+      loadBoard();
+    })();
+    </script>
+  </body>
+</html>
